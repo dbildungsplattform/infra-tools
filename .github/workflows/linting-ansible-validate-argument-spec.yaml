@@ -5,7 +5,7 @@ on:
   workflow_call:
     inputs:
       roles:
-        description: 'Comma- or newline-separated list of role names to validate'
+        description: 'Comma- or newline-separated list of role names or collection FQCNs to validate'
         required: true
         type: string
       inventory:
@@ -13,10 +13,15 @@ on:
         required: true
         type: string
       roles_path:
-        description: 'Path to the directory containing the roles'
+        description: 'Path to the directory containing local roles'
         required: false
         type: string
         default: 'roles'
+      requirements_file:
+        description: 'Path to Ansible requirements.yml for installing collections'
+        required: false
+        type: string
+        default: 'requirements.yml'
       entry_point:
         description: 'Argument spec entry point name inside meta/argument_specs.yml'
         required: false
@@ -58,7 +63,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install "ansible-core${{ inputs.ansible_version }}"
-          ansible-galaxy collection install ansible.posix==2.1.0
+
+      - name: Install Ansible Collections
+        env:
+          INPUT_REQUIREMENTS: ${{ inputs.requirements_file }}
+        run: |
+          if [ -n "$INPUT_REQUIREMENTS" ] && [ -f "$INPUT_REQUIREMENTS" ]; then
+            ansible-galaxy collection install -r "$INPUT_REQUIREMENTS"
+          fi
 
       - name: Run Validation Playbook
         env:
@@ -74,7 +86,12 @@ jobs:
           print(json.dumps(roles))
           ')
 
-          RESOLVED_ROLES_PATH=$(realpath "$INPUT_ROLES_PATH")
+          # Only resolve roles_path if it exists (allows collection-only repos without a local roles/ folder)
+          if [ -d "$INPUT_ROLES_PATH" ]; then
+            RESOLVED_ROLES_PATH=$(realpath "$INPUT_ROLES_PATH")
+          else
+            RESOLVED_ROLES_PATH="$INPUT_ROLES_PATH"
+          fi
 
           PLAYBOOK_PATH=".infra-tools/ci-scripts/validate-ansible-roles.yml"
 

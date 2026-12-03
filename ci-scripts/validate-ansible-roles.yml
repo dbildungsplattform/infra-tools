@@ -3,10 +3,36 @@
   hosts: all
   connection: local
   gather_facts: false
+  vars:
+    collection_paths: "{{ lookup('ansible.builtin.config', 'COLLECTIONS_PATHS') }}"
   tasks:
+    - name: Resolve role directory for local roles and collection FQCNs
+      ansible.builtin.set_fact:
+        resolved_role_dirs: >-
+          {{
+            resolved_role_dirs | default({}) | combine({
+              item: (
+                (item.split('.') | length == 3)
+                | ternary(
+                    (
+                      collection_paths
+                      | map('regex_replace', '$', '/ansible_collections/' ~ item.split('.')[0] ~ '/' ~ item.split('.')[1] ~ '/roles/' ~ item.split('.')[2])
+                      | select('is_dir')
+                      | first
+                      | default('')
+                    ),
+                    roles_path ~ '/' ~ item
+                  )
+              )
+            })
+          }}
+      loop: "{{ target_roles }}"
+      delegate_to: localhost
+      run_once: true
+
     - name: Check that argument_specs.yml exists for each role
       ansible.builtin.stat:
-        path: "{{ roles_path }}/{{ item }}/meta/argument_specs.yml"
+        path: "{{ resolved_role_dirs[item] }}/meta/argument_specs.yml"
       register: spec_files
       loop: "{{ target_roles }}"
       delegate_to: localhost
@@ -15,9 +41,10 @@
     - name: Fail if any role is missing meta/argument_specs.yml
       ansible.builtin.assert:
         that:
+          - resolved_role_dirs[item.item] != ''
           - item.stat.exists
           - item.stat.isreg
-        fail_msg: "Missing meta/argument_specs.yml for role '{{ item.item }}' at {{ item.invocation.module_args.path }}"
+        fail_msg: "Missing meta/argument_specs.yml for role '{{ item.item }}' (resolved dir: '{{ resolved_role_dirs[item.item] }}')"
       loop: "{{ spec_files.results }}"
       delegate_to: localhost
       run_once: true
