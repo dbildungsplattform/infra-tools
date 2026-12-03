@@ -1,0 +1,31 @@
+---
+- name: Validate role argument specs across all inventory hosts
+  hosts: all
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Check that argument_specs.yml exists for each role
+      ansible.builtin.stat:
+        path: "{{ roles_path }}/{{ item }}/meta/argument_specs.yml"
+      register: spec_files
+      loop: "{{ target_roles }}"
+      delegate_to: localhost
+      run_once: true
+
+    - name: Load argument spec files
+      ansible.builtin.set_fact:
+        loaded_specs: "{{ loaded_specs | default({}) | combine({item.item: (lookup('file', item.stat.path) | from_yaml)}) }}"
+      loop: "{{ spec_files.results }}"
+      when: item.stat.exists
+      delegate_to: localhost
+      run_once: true
+
+    - name: Validate host variables against role argument specs
+      ansible.builtin.validate_argument_spec:
+        argument_spec: "{{ loaded_specs[item]['argument_specs'][entry_point]['options'] }}"
+        provided_arguments: "{{ hostvars[inventory_hostname] }}"
+      loop: "{{ target_roles }}"
+      when:
+        - item in (loaded_specs | default({}))
+        - entry_point in (loaded_specs[item]['argument_specs'] | default({}))
+

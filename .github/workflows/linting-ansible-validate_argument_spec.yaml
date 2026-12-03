@@ -1,0 +1,83 @@
+name: 'Validate Ansible Role Argument Specs'
+description: 'Runs validate_argument_spec locally on all inventory hosts against a list of roles'
+
+on:
+  workflow_call:
+    inputs:
+      roles:
+        description: 'Comma- or newline-separated list of role names to validate'
+        required: true
+        type: string
+      inventory:
+        description: 'Path to the Ansible inventory file or directory'
+        required: true
+        type: string
+      roles_path:
+        description: 'Path to the directory containing the roles'
+        required: false
+        type: string
+        default: 'roles'
+      entry_point:
+        description: 'Argument spec entry point name inside meta/argument_specs.yml'
+        required: false
+        type: string
+        default: 'main'
+      ansible_version:
+        description: 'ansible-core version to install (e.g. "==2.18.*" or empty for latest)'
+        required: false
+        type: string
+        default: ''
+      tools-ref:
+        description: infra-tools ref containing the shared SARIF converter
+        required: false
+        default: main
+        type: string
+
+jobs:
+  validate:
+    name: 'Validate Ansible Role Argument Specs'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@v4
+
+      - name: Checkout shared CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dbildungsplattform/infra-tools
+          ref: ${{ inputs.tools-ref }}
+          path: .infra-tools
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Ansible
+        run: |
+          python -m pip install --upgrade pip
+          pip install "ansible-core${{ inputs.ansible_version }}"
+
+      - name: Run Validation Playbook
+        env:
+          INPUT_ROLES: ${{ inputs.roles }}
+          INPUT_INVENTORY: ${{ inputs.inventory }}
+          INPUT_ROLES_PATH: ${{ inputs.roles_path }}
+          INPUT_ENTRY_POINT: ${{ inputs.entry_point }}
+        run: |
+          ROLES_JSON=$(python3 -c '
+          import os, json, re
+          raw = os.environ["INPUT_ROLES"]
+          roles = [r.strip() for r in re.split(r"[,\n]+", raw) if r.strip()]
+          print(json.dumps(roles))
+          ')
+
+          RESOLVED_ROLES_PATH=$(realpath "$INPUT_ROLES_PATH")
+          
+          PLAYBOOK_PATH=".infra-tools/ci-scripts/validate-ansible-roles.yml"
+
+          ansible-playbook \
+            -i "$INPUT_INVENTORY" \
+            -e "{\"target_roles\": $ROLES_JSON, \"roles_path\": \"$RESOLVED_ROLES_PATH\", \"entry_point\": \"$INPUT_ENTRY_POINT\"}" \
+            "$PLAYBOOK_PATH"
