@@ -49,12 +49,35 @@
       delegate_to: localhost
       run_once: true
 
+    - name: Check if defaults/main.yml exists for each role
+      ansible.builtin.stat:
+        path: "{{ resolved_role_dirs[item] }}/defaults/main.yml"
+      register: default_files
+      loop: "{{ target_roles }}"
+      delegate_to: localhost
+
     - name: Load argument spec files
       ansible.builtin.set_fact:
         loaded_specs: "{{ loaded_specs | default({}) | combine({item.item: (lookup('file', item.stat.path) | from_yaml)}) }}"
       loop: "{{ spec_files.results }}"
       delegate_to: localhost
       run_once: true
+
+    - name: Load raw role defaults
+      ansible.builtin.set_fact:
+        raw_role_defaults: >-
+          {{
+            raw_role_defaults | default({}) | combine({
+              item.item: (
+                item.stat.exists
+
+                | ternary((lookup('file', item.stat.path) | from_yaml) | default({}, true), {})
+              )
+            })
+          }}
+      loop: "{{ default_files.results }}"
+      delegate_to: localhost
+
 
     - name: Verify loaded specs are valid mappings containing the entry point
       ansible.builtin.assert:
@@ -69,11 +92,13 @@
       delegate_to: localhost
       run_once: true
 
-    - name: Validate host variables against role argument specs
+    - name: Validate host variables and rendered role defaults against argument specs
       vars:
         spec_options: "{{ loaded_specs[item]['argument_specs'][entry_point]['options'] }}"
-        relevant_keys: "{{ spec_options.keys() | intersect(hostvars[inventory_hostname].keys()) }}"
+        # Merge role defaults with hostvars (hostvars take precedence), then template only relevant keys
+        merged_raw: "{{ raw_role_defaults[item] | combine(hostvars[inventory_hostname]) }}"
+        relevant_keys: "{{ spec_options.keys() | intersect(merged_raw.keys()) }}"
       ansible.builtin.validate_argument_spec:
         argument_spec: "{{ spec_options }}"
-        provided_arguments: "{{ dict(relevant_keys | zip(relevant_keys | map('extract', hostvars[inventory_hostname]))) }}"
+        provided_arguments: "{{ dict(relevant_keys | zip(relevant_keys | map('extract', merged_raw))) }}"
       loop: "{{ target_roles }}"
