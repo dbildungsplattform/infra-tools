@@ -63,22 +63,6 @@
       delegate_to: localhost
       run_once: true
 
-    - name: Load raw role defaults
-      ansible.builtin.set_fact:
-        raw_role_defaults: >-
-          {{
-            raw_role_defaults | default({}) | combine({
-              item.item: (
-                item.stat.exists
-
-                | ternary((lookup('file', item.stat.path) | from_yaml) | default({}, true), {})
-              )
-            })
-          }}
-      loop: "{{ default_files.results }}"
-      delegate_to: localhost
-
-
     - name: Verify loaded specs are valid mappings containing the entry point
       ansible.builtin.assert:
         that:
@@ -96,10 +80,10 @@
       vars:
         spec_options: "{{ loaded_specs[item]['argument_specs'][entry_point]['options'] }}"
         spec_keys: "{{ spec_options.keys() | list }}"
+        rendered_defaults: "{{ lookup('ansible.builtin.template', resolved_role_dirs[item] ~ '/defaults/main.yml', errors='ignore')
+          | default('', true) | from_yaml | default({}, true) }}"
         host_keys: "{{ spec_keys | select('in', hostvars[inventory_hostname]) | list }}"
         host_values: "{{ dict(host_keys | zip(host_keys | map('extract', hostvars[inventory_hostname]))) }}"
-        rendered_defaults: "{{ (lookup('ansible.builtin.template', resolved_role_dirs[item] ~ '/defaults/main.yml') | from_yaml)
-          | default({}, true) if raw_role_defaults[item] | length > 0 else {} }}"
         merged_raw: "{{ rendered_defaults | combine(host_values) }}"
         relevant_keys: "{{ spec_keys | intersect(merged_raw.keys() | list) }}"
       ansible.builtin.validate_argument_spec:
