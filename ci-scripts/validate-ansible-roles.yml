@@ -12,11 +12,33 @@
       delegate_to: localhost
       run_once: true
 
+    - name: Fail if any role is missing meta/argument_specs.yml
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.isreg
+        fail_msg: "Missing meta/argument_specs.yml for role '{{ item.item }}' at {{ item.invocation.module_args.path }}"
+      loop: "{{ spec_files.results }}"
+      delegate_to: localhost
+      run_once: true
+
     - name: Load argument spec files
       ansible.builtin.set_fact:
         loaded_specs: "{{ loaded_specs | default({}) | combine({item.item: (lookup('file', item.stat.path) | from_yaml)}) }}"
       loop: "{{ spec_files.results }}"
-      when: item.stat.exists
+      delegate_to: localhost
+      run_once: true
+
+    - name: Verify loaded specs are valid mappings containing the entry point
+      ansible.builtin.assert:
+        that:
+          - loaded_specs[item] is mapping
+          - "'argument_specs' in loaded_specs[item]"
+          - loaded_specs[item]['argument_specs'] is mapping
+          - entry_point in loaded_specs[item]['argument_specs']
+          - "'options' in loaded_specs[item]['argument_specs'][entry_point]"
+        fail_msg: "Invalid or incomplete argument_specs.yml for role '{{ item }}' (missing 'argument_specs.{{ entry_point }}.options')"
+      loop: "{{ target_roles }}"
       delegate_to: localhost
       run_once: true
 
@@ -25,6 +47,3 @@
         argument_spec: "{{ loaded_specs[item]['argument_specs'][entry_point]['options'] }}"
         provided_arguments: "{{ hostvars[inventory_hostname] }}"
       loop: "{{ target_roles }}"
-      when:
-        - item in (loaded_specs | default({}))
-        - entry_point in (loaded_specs[item]['argument_specs'] | default({}))
