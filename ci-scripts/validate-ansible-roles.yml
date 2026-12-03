@@ -1,6 +1,6 @@
 ---
-- name: Validate role argument specs across all inventory hosts
-  hosts: all
+- name: Validate role argument specs across target hosts
+  hosts: "{{ target_hosts | default('all') }}"
   connection: local
   gather_facts: false
   vars:
@@ -70,7 +70,10 @@
       run_once: true
 
     - name: Validate host variables against role argument specs
+      vars:
+        spec_options: "{{ loaded_specs[item]['argument_specs'][entry_point]['options'] }}"
+        relevant_keys: "{{ spec_options.keys() | intersect(vars.keys()) }}"
       ansible.builtin.validate_argument_spec:
-        argument_spec: "{{ loaded_specs[item]['argument_specs'][entry_point]['options'] }}"
-        provided_arguments: "{{ hostvars[inventory_hostname] }}"
+        argument_spec: "{{ spec_options }}"
+        provided_arguments: "{{ dict(relevant_keys | zip(relevant_keys | map('extract', vars))) }}"
       loop: "{{ target_roles }}"

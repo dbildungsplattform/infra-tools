@@ -12,6 +12,11 @@ on:
         description: 'Path to the Ansible inventory file or directory'
         required: true
         type: string
+      hosts:
+        description: 'Ansible host/group pattern to validate (e.g. "webservers", "prod:&eu", "all")'
+        required: false
+        type: string
+        default: 'all'
       roles_path:
         description: 'Path to the directory containing local roles'
         required: false
@@ -76,6 +81,7 @@ jobs:
         env:
           INPUT_ROLES: ${{ inputs.roles }}
           INPUT_INVENTORY: ${{ inputs.inventory }}
+          INPUT_HOSTS: ${{ inputs.hosts }}
           INPUT_ROLES_PATH: ${{ inputs.roles_path }}
           INPUT_ENTRY_POINT: ${{ inputs.entry_point }}
         run: |
@@ -95,7 +101,17 @@ jobs:
 
           PLAYBOOK_PATH=".infra-tools/ci-scripts/validate-ansible-roles.yml"
 
+          EXTRA_VARS=$(python3 -c '
+          import os, json
+          print(json.dumps({
+              "target_roles": json.loads(os.environ["ROLES_JSON"]),
+              "target_hosts": os.environ["INPUT_HOSTS"],
+              "roles_path": os.environ["RESOLVED_ROLES_PATH"],
+              "entry_point": os.environ["INPUT_ENTRY_POINT"],
+          }))
+          ' ROLES_JSON="$ROLES_JSON" RESOLVED_ROLES_PATH="$RESOLVED_ROLES_PATH")
+
           ansible-playbook \
             -i "$INPUT_INVENTORY" \
-            -e "{\"target_roles\": $ROLES_JSON, \"roles_path\": \"$RESOLVED_ROLES_PATH\", \"entry_point\": \"$INPUT_ENTRY_POINT\"}" \
+            -e "$EXTRA_VARS" \
             "$PLAYBOOK_PATH"
