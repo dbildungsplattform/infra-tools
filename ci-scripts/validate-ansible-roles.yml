@@ -28,4 +28,3 @@
       when:
         - item in (loaded_specs | default({}))
         - entry_point in (loaded_specs[item]['argument_specs'] | default({}))
-

@@ -74,7 +74,7 @@ jobs:
           ')
 
           RESOLVED_ROLES_PATH=$(realpath "$INPUT_ROLES_PATH")
-          
+
           PLAYBOOK_PATH=".infra-tools/ci-scripts/validate-ansible-roles.yml"
 
           ansible-playbook \
