@@ -76,6 +76,13 @@
       delegate_to: localhost
       run_once: true
 
+    - name: Debug where the raw value comes from
+      ansible.builtin.debug:
+        msg:
+          rendered_default: "{{ (lookup('ansible.builtin.template', resolved_role_dirs[target_roles | first] ~ '/defaults/main.yml', errors='ignore') | from_yaml | default({}, true)).get('before_rollout_checks_force_local_rollout', 'NOT IN DEFAULTS') }}"
+          hostvar: "{{ hostvars[inventory_hostname].get('before_rollout_checks_force_local_rollout', 'NOT IN HOSTVARS') }}"
+          resolved_dir: "{{ resolved_role_dirs[target_roles | first] }}"
+
     - name: Validate host variables and rendered role defaults against argument specs
       vars:
         spec_options: "{{ loaded_specs[item]['argument_specs'][entry_point]['options'] }}"
