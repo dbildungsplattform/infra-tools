@@ -84,32 +84,20 @@ jobs:
           INPUT_HOSTS: ${{ inputs.hosts }}
           INPUT_ROLES_PATH: ${{ inputs.roles_path }}
           INPUT_ENTRY_POINT: ${{ inputs.entry_point }}
+          PLAYBOOK_PATH: ".infra-tools/ci-scripts/validate-ansible-roles.yml"
         run: |
-          ROLES_JSON=$(python3 -c '
-          import os, json, re
-          raw = os.environ["INPUT_ROLES"]
-          roles = [r.strip() for r in re.split(r"[,\n]+", raw) if r.strip()]
-          print(json.dumps(roles))
-          ')
-
-          # Only resolve roles_path if it exists (allows collection-only repos without a local roles/ folder)
-          if [ -d "$INPUT_ROLES_PATH" ]; then
-            RESOLVED_ROLES_PATH=$(realpath "$INPUT_ROLES_PATH")
-          else
-            RESOLVED_ROLES_PATH="$INPUT_ROLES_PATH"
-          fi
-
-          PLAYBOOK_PATH=".infra-tools/ci-scripts/validate-ansible-roles.yml"
-
           EXTRA_VARS=$(python3 -c '
-          import os, json
+          import os, json, re
+          from pathlib import Path
+          roles_path = Path(os.environ["INPUT_ROLES_PATH"])
+          roles = [r.strip() for r in re.split(r"[,\n]+", os.environ["INPUT_ROLES"]) if r.strip()]
           print(json.dumps({
-              "target_roles": json.loads(os.environ["ROLES_JSON"]),
+              "target_roles": roles,
               "target_hosts": os.environ["INPUT_HOSTS"],
-              "roles_path": os.environ["RESOLVED_ROLES_PATH"],
+              "roles_path": str(roles_path.resolve()) if roles_path.is_dir() else str(roles_path),
               "entry_point": os.environ["INPUT_ENTRY_POINT"],
           }))
-          ' ROLES_JSON="$ROLES_JSON" RESOLVED_ROLES_PATH="$RESOLVED_ROLES_PATH")
+          ')
 
           ansible-playbook \
             -i "$INPUT_INVENTORY" \
