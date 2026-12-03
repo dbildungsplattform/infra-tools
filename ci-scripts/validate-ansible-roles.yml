@@ -17,7 +17,7 @@
                     (
                       collection_paths
                       | map('regex_replace', '$', '/ansible_collections/' ~ item.split('.')[0] ~ '/' ~ item.split('.')[1] ~ '/roles/' ~ item.split('.')[2])
-                      | select('is_dir')
+                      | select('directory')
                       | first
                       | default('')
                     ),
@@ -98,7 +98,9 @@
         spec_keys: "{{ spec_options.keys() | list }}"
         host_keys: "{{ spec_keys | select('in', hostvars[inventory_hostname]) | list }}"
         host_values: "{{ dict(host_keys | zip(host_keys | map('extract', hostvars[inventory_hostname]))) }}"
-        merged_raw: "{{ raw_role_defaults[item] | combine(host_values) }}"
+        rendered_defaults: "{{ (lookup('ansible.builtin.template', resolved_role_dirs[item] ~ '/defaults/main.yml') | from_yaml)
+          | default({}, true) if raw_role_defaults[item] | length > 0 else {} }}"
+        merged_raw: "{{ rendered_defaults | combine(host_values) }}"
         relevant_keys: "{{ spec_keys | intersect(merged_raw.keys() | list) }}"
       ansible.builtin.validate_argument_spec:
         argument_spec: "{{ spec_options }}"
