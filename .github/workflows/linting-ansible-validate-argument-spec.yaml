@@ -1,0 +1,105 @@
+name: 'Validate Ansible Role Argument Specs'
+description: 'Runs validate_argument_spec locally on all inventory hosts against a list of roles'
+
+on:
+  workflow_call:
+    inputs:
+      roles:
+        description: 'Comma- or newline-separated list of role names or collection FQCNs to validate'
+        required: true
+        type: string
+      inventory:
+        description: 'Path to the Ansible inventory file or directory'
+        required: true
+        type: string
+      hosts:
+        description: 'Ansible host/group pattern to validate (e.g. "webservers", "prod:&eu", "all")'
+        required: false
+        type: string
+        default: 'all'
+      roles_path:
+        description: 'Path to the directory containing local roles'
+        required: false
+        type: string
+        default: 'roles'
+      requirements_file:
+        description: 'Path to Ansible requirements.yml for installing collections'
+        required: false
+        type: string
+        default: 'requirements.yml'
+      entry_point:
+        description: 'Argument spec entry point name inside meta/argument_specs.yml'
+        required: false
+        type: string
+        default: 'main'
+      ansible_version:
+        description: 'ansible-core version to install (e.g. "==2.18.*" or empty for latest)'
+        required: false
+        type: string
+        default: ''
+      tools-ref:
+        description: infra-tools ref containing the shared SARIF converter
+        required: false
+        default: main
+        type: string
+
+jobs:
+  validate:
+    name: 'Validate Ansible Role Argument Specs'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout shared CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dbildungsplattform/infra-tools
+          ref: ${{ inputs.tools-ref }}
+          path: .infra-tools
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Install Ansible
+        run: |
+          python -m pip install --upgrade pip
+          pip install "ansible-core${{ inputs.ansible_version }}"
+
+      - name: Install Ansible Collections
+        env:
+          INPUT_REQUIREMENTS: ${{ inputs.requirements_file }}
+        run: |
+          if [ -n "$INPUT_REQUIREMENTS" ] && [ -f "$INPUT_REQUIREMENTS" ]; then
+            ansible-galaxy collection install -r "$INPUT_REQUIREMENTS"
+          fi
+
+      - name: Run Validation Playbook
+        env:
+          INPUT_ROLES: ${{ inputs.roles }}
+          INPUT_INVENTORY: ${{ inputs.inventory }}
+          INPUT_HOSTS: ${{ inputs.hosts }}
+          INPUT_ROLES_PATH: ${{ inputs.roles_path }}
+          INPUT_ENTRY_POINT: ${{ inputs.entry_point }}
+          PLAYBOOK_PATH: ".infra-tools/ci-scripts/validate-ansible-roles.yml"
+        run: |
+          EXTRA_VARS=$(python3 -c '
+          import os, json, re
+          from pathlib import Path
+          roles_path = Path(os.environ["INPUT_ROLES_PATH"])
+          roles = [r.strip() for r in re.split(r"[,\n]+", os.environ["INPUT_ROLES"]) if r.strip()]
+          print(json.dumps({
+              "target_roles": roles,
+              "target_hosts": os.environ["INPUT_HOSTS"],
+              "roles_path": str(roles_path.resolve()) if roles_path.is_dir() else str(roles_path),
+              "entry_point": os.environ["INPUT_ENTRY_POINT"],
+          }))
+          ')
+
+          ansible-playbook \
+            -i "$INPUT_INVENTORY" \
+            -e "$EXTRA_VARS" \
+            "$PLAYBOOK_PATH"
