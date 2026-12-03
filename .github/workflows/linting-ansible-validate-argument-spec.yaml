@@ -58,6 +58,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install "ansible-core${{ inputs.ansible_version }}"
+          ansible-galaxy collection install ansible.posix==2.1.0
 
       - name: Run Validation Playbook
         env:
