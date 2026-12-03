@@ -72,8 +72,8 @@
     - name: Validate host variables against role argument specs
       vars:
         spec_options: "{{ loaded_specs[item]['argument_specs'][entry_point]['options'] }}"
-        relevant_keys: "{{ spec_options.keys() | intersect(vars.keys()) }}"
+        relevant_keys: "{{ spec_options.keys() | intersect(hostvars[inventory_hostname].keys()) }}"
       ansible.builtin.validate_argument_spec:
         argument_spec: "{{ spec_options }}"
-        provided_arguments: "{{ dict(relevant_keys | zip(relevant_keys | map('extract', vars))) }}"
+        provided_arguments: "{{ dict(relevant_keys | zip(relevant_keys | map('extract', hostvars[inventory_hostname]))) }}"
       loop: "{{ target_roles }}"
