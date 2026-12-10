@@ -42,8 +42,10 @@ jobs:
           CHART_PATH: ${{ inputs.chart-path }}
         run: |
           set -o pipefail
-          helm lint "$CHART_PATH" | tee helm-lint-results.txt
+          lint_status=0
+          helm lint "$CHART_PATH" | tee helm-lint-results.txt || lint_status=$?
           python3 .infra-tools/ci-scripts/helm_lint2sarif.py < helm-lint-results.txt > helm-lint-results.sarif
+          exit "$lint_status"
       - name: Upload helm lint results
         if: ${{ always() }}
         uses: github/codeql-action/upload-sarif@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
