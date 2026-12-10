@@ -46,6 +46,7 @@ jobs:
           export PATH="$(go env GOPATH)/bin:${PATH}"
           set -o pipefail
           helm template --output-dir helm-template "$CHART_PATH"
+          kubeconform_status=0
           kubeconform \
             -schema-location default \
             -schema-location \
@@ -55,8 +56,9 @@ jobs:
             -strict \
             -output json \
             helm-template \
-            | tee kubeconform-results.txt
-          python3 .infra-tools/ci-scripts/kubeconform2sarif.py --rewrite-root helm < kubeconform-results.txt > kubeconform-results.sarif
+            | tee kubeconform-results.txt || kubeconform_status=$?
+          python3 .infra-tools/ci-scripts/kubeconform2sarif.py --rewrite-root "$CHART_PATH" < kubeconform-results.txt > kubeconform-results.sarif
+          exit "$kubeconform_status"
       - name: Upload kubeconform results
         if: ${{ always() }}
         uses: github/codeql-action/upload-sarif@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
