@@ -41,6 +41,7 @@ for line in sys.stdin:
         sarif["runs"][0]["results"].append(
             {
                 "level": sarif_level,
+                "ruleId": "HELM-LINT",
                 "message": {"text": message},
                 "locations": [location],
             }
