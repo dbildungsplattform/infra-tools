@@ -44,7 +44,7 @@ jobs:
           set -o pipefail
           lint_status=0
           helm lint "$CHART_PATH" | tee helm-lint-results.txt || lint_status=$?
-          python3 .infra-tools/ci-scripts/helm_lint2sarif.py < helm-lint-results.txt > helm-lint-results.sarif
+          python3 .infra-tools/ci-scripts/helm_lint2sarif.py --rewrite-root "$CHART_PATH" < helm-lint-results.txt > helm-lint-results.sarif
           exit "$lint_status"
       - name: Upload helm lint results
         if: ${{ always() }}
