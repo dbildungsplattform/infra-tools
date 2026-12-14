@@ -36,7 +36,7 @@ jobs:
           fetch-depth: 1
 
       - name: Run Hadolint
-        uses: hadolint/hadolint-action@2332a7b74a6de0dda2e221d575162eba776ba5e5 # v3.3.0
+        uses: hadolint/hadolint-action@2332a7b74a6de0dda2e2221d575162eba76ba5e5 # v3.3.0
         with:
           dockerfile: ${{ inputs.dockerfile }}
           failure-threshold: ${{ inputs.failure-threshold }}
