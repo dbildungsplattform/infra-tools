@@ -1,7 +1,7 @@
 git+https://github.com/dbildungsplattform/infra-tools.git#subdirectory=onepwd
 ansible==13.8.0
 ansible-core==2.20.7
-kubernetes==34.1.0
+kubernetes==37.0.3
 ionoscloud==6.1.13
 ionoscloud-dbaas-mongo==1.2.2
 pyotp==2.6.0
